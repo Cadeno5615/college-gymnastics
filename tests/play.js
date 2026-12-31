@@ -1,0 +1,22 @@
+/* Run with: node tests/play.js   Plays real routines through the real input code, with no picture. */
+const fs=require('fs'),vm=require('vm'),path=require('path');const J=f=>fs.readFileSync(path.join(__dirname,'../js',f+'.js'),'utf8').replace(/^if\(typeof module.*$/m,'');
+const ctx=vm.createContext({console,Math,process,performance,THREE:new Proxy({},{get:()=>class{}}),addEventListener(){}});
+vm.runInContext(['figure','rules-2027','skills-db','scoring','moves','teams','performance','routines','season','controls','challenges','evaluate'].map(J).join('\n')+`
+let clip=null,snap=0,stF={f:{}};const TRK=[{bpm:126},{bpm:104},{bpm:92},{bpm:132}],setEv=()=>{},setGym=()=>{},stopMusic=()=>{},musicTime=()=>null,sfx=()=>{},crowdPop=()=>{};
+`+J('play')+`
+let ok=0,no=0;const T=(n,c,x='')=>{c?ok++:(no++,console.log('FAILED:',n,x))};
+/* a player with a fixed timing error in seconds. opt: {skip: do nothing, wrong: swipe the wrong way, noBal, noRun} */
+function play(g,ev,items,lv,err=0,opt={}){let out=null,n=0;startPlay({g,team:'UCLA',ev,items,lv,slow:opt.slow,onEnd:o=>out=o});const p=PL;p.go=true;const seen=[];let lastS=0,jump=0;while(!out&&n++<30000){const c=cue();if(c&&!opt.skip){const e=eta(c)-goal(c);if(c.kind==='hold'&&!p.holding&&!(opt.noRun&&c.role==='hurdle')&&(ev!=='v'||p.s>(opt.lateRun||.35)))Act.press();if(e<=-err+.009){if(c.kind==='tap'){Act.release();Act.press();Act.release()}else if(c.kind==='hold')Act.release();else Act.swipe(opt.wrong?{left:'right',right:'left',up:'down',down:'up'}[c.dir]:c.dir)}}if(ev==='b'){const x=p.bal.x+p.bal.v*.25;Act.bal(!opt.noBal&&Math.abs(x)>.18?-Math.sign(x):0)}tickPlay(1/60);jump=Math.max(jump,p.s-lastS);lastS=p.s;if(p.cur!==undefined&&seen[seen.length-1]!==p.cur)seen.push(p.cur)}return{...out,seen,jump,time:p.real,over:n>=30000}}
+const S=newSave('UCLA',5),G=S.teams.UCLA.g;
+for(const ev of EVS){const g=[...G].sort((a,b)=>b[ev]-a[ev])[0],it=parseR(bestRoutine(g,ev)),sv=paper(ev,it).sv;const A=play(g,ev,it,'intermediate');
+ T(ev+': perfect timing earns the full start value',A.s===Math.min(10,sv),A.s+' of '+sv);T(ev+': no falls with perfect timing',A.falls===0);T(ev+': performs exactly the chosen skills in order',A.seen.join()===it.map((_,i)=>i).join(),A.seen.join());T(ev+': the gymnast never jumps ahead',A.jump<.06,A.jump);
+ const e=[0,.08,.14,.2].map(x=>play(g,ev,it,'intermediate',x).s);T(ev+': worse timing never scores higher',e.every((v,i)=>!i||v<=e[i-1]+1e-9),e.join());T(ev+': clearly late scores lower',e[2]<e[0]);
+ T(ev+': a small slip is never a fall',play(g,ev,it,'intermediate',.08).falls===0);const Z=play(g,ev,it,'beginner',0,{skip:1});T(ev+': doing nothing scores badly',Z.s<9,Z.s);T(ev+': doing nothing leads to a fall',Z.falls>0);T(ev+': the routine still ends',!Z.over);
+ const b=play(g,ev,it,'beginner',.1).s,a=play(g,ev,it,'advanced',.1).s;T(ev+': beginner is more forgiving than advanced',b>a,b+' '+a);T(ev+': swiping the wrong way costs',play(g,ev,it,'intermediate',0,{wrong:1}).s<A.s||!cuesFor(ev,it,compose(ev,it,null,0,{longRun:ev==='v'?5:0})).some(c=>c.kind==='swipe'));
+ const weak={...g,[ev]:g[ev]-22,ex:g.ex-14,con:g.con-14};{const sum=q=>[.06,.1,.14,.18].reduce((t,x)=>t+play(q,ev,it,'intermediate',x).s,0);T(ev+': a stronger gymnast scores more with the same timing',sum(weak)<sum(g))};T(ev+': slow motion takes longer',play(g,ev,it,'intermediate',0,{slow:1}).time>A.time*1.08);
+ for(const t of[...BOOK[ev],...STARTER[ev]]){const r=play(G[0],ev,parseR(t),'intermediate',.05);T(ev+' playable: '+t,!r.over&&r.s>=0)}}
+{const g=G[0],it=parseR('v_yurfull'),a=play(g,'v',it,'intermediate'),b=play(g,'v',it,'intermediate',0,{lateRun:4.6});T('vault: too little run-up costs points',b.s<a.s,b.s+' '+a.s)}
+{const g=G[0],it=parseR(bestRoutine(g,'b')),a=play(g,'b',it,'advanced',.05),b=play(g,'b',it,'advanced',.05,{noBal:1});T('beam: ignoring balance costs points',b.s<a.s,b.s+' '+a.s)}
+{const it=parseR('f_ro>f_bhs>f_b2 f_split f_turn1 f_ffull>f_flay f_swhalf>f_popa f_ro>f_bhs>f_dpike'),P={els:it.map(()=>({ded:[],fall:false})),gen:[],lost:[]},a=judge('f',it,P),b=judge('f',it,{...P,lost:[4,2,1]});T('a lost connection can only lower the start value',b.sv<=a.sv)}
+for(const ev of EVS)for(const t of BOOK[ev]){const it=parseR(t),q=cuesFor(ev,it,compose(ev,it,null,0,{longRun:ev==='v'?5:0}),.4*PLAYV[ev]);let m=9;for(let i=1;i<q.length;i++)m=Math.min(m,(q[i].t-q[i-1].t)/PLAYV[ev]);T(ev+': inputs are far enough apart: '+t,m>.3,m)}
+console.log(ok+' passed, '+no+' failed');if(no)process.exitCode=1`,ctx,{filename:'play-tests.js'});

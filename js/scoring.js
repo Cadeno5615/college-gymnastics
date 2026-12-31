@@ -14,10 +14,10 @@ function barsWalk(items){let st='G',fc=0;const at=[],err=[];
 /* after a free choice (mount or jump) she faces whichever way the next one-way skill needs */
 function lookFc(items,i,from){let sign=1;for(let j=from;j<items.length;j++){const s=SKILL[items[j].id];if(s.fc)return s.fc*sign;if(s.turnF)sign=-sign;if(s.free)break}return 1}
 function floorPasses(items){const g=[];items.forEach((it,i)=>{if(i&&it.link)g[g.length-1].push(i);else g.push([i])});return g}
-function analyze(ev,items,o={}){const R=ACTIVE_RULES,no=new Set(o.falls||[]);
+function analyze(ev,items,o={}){const R=ACTIVE_RULES,no=new Set(o.falls||[]),lost=new Set(o.lost||[]);
   if(ev==='v'){const s=SKILL[items[0]&&items[0].id];return s?{ev,sv:s.val,vault:s,sr:[],cc:[],cv:[],dv:[],struct:[],errors:[],prov:s.src==='P'?[s.name]:[],missVP:[],ok:true}:{ev,sv:0,sr:[],cc:[],cv:[],dv:[],struct:[],missVP:[],prov:[],errors:['Choose a vault'],ok:false}}
   const S=items.map(x=>SKILL[x.id]),errors=[],cv=[],dv=[],sr=[],cc=[],struct=[],has=f=>S.some(f);const link=i=>items[i]&&items[i].link;const seen={},first=S.map(s=>seen[s.id]?false:(seen[s.id]=1,true));
-  const V=s=>s.val;const cvAdd=(idx,v,txt)=>{if(v>0&&!idx.some(i=>no.has(i)))cv.push({v,txt,idx})};const nm=i=>S[i].name;
+  const V=s=>s.val;const cvAdd=(idx,v,txt)=>{if(v>0&&!idx.some(i=>no.has(i))&&!idx.some(i=>lost.has(i)&&idx.some(k=>k<i)))cv.push({v,txt,idx})};const nm=i=>S[i].name;
   /* value parts: higher skills may fill lower slots */
   const cnt={A:0,B:0,C:0};S.forEach((s,i)=>{if(first[i])cnt[RK[s.val]>=3?'C':s.val]++});let ex=Math.max(0,cnt.C-R.vp.need.C);const missVP=[];const mC=Math.max(0,R.vp.need.C-cnt.C);if(mC)missVP.push({v:'C',n:mC,ded:r2(mC*R.vp.miss.C)});let b=cnt.B+ex;ex=Math.max(0,b-R.vp.need.B);const mB=Math.max(0,R.vp.need.B-b);if(mB)missVP.push({v:'B',n:mB,ded:r2(mB*R.vp.miss.B)});const mA=Math.max(0,R.vp.need.A-cnt.A-ex);if(mA)missVP.push({v:'A',n:mA,ded:r2(mA*R.vp.miss.A)});
   S.forEach((s,i)=>{if(first[i]&&!no.has(i)&&R.dv[s.val])dv.push({v:R.dv[s.val],txt:`${s.name} (${s.val})`,i});if(first[i]&&!no.has(i)&&ev==='u'&&s.flight&&(s.val==='E'&&(s.rel||s.change)||s.rel&&s.val==='D'))dv.push({v:R.dvExtra.barRelease,txt:`Release bonus: ${s.name}`,i})});
@@ -63,7 +63,7 @@ function analyze(ev,items,o={}){const R=ACTIVE_RULES,no=new Set(o.falls||[]);
 /* same routine, same answer: remember the paper value of routines without falls */
 const paperC={};let paperN=0;function paper(ev,items){const k=ev+textR(items);if(!paperC[k]){if(++paperN>3000){for(const x in paperC)delete paperC[x];paperN=0}paperC[k]=analyze(ev,items)}return paperC[k]}
 /* perf = {els:[{ded:[{t,v,k}],fall}],gen:[{t,v}]} from performance.js. j2 marks small deductions only one judge saw */
-function judge(ev,items,perf){const R=ACTIVE_RULES,falls=perf.els.map((e,i)=>e.fall?i:-1).filter(i=>i>=0),A=falls.length?analyze(ev,items,{falls}):paper(ev,items);const rows=[];perf.els.forEach((e,i)=>{e.ded.forEach(d=>rows.push({t:d.t,v:d.v,i,n:SKILL[items[i].id].name,j:d.j||3}));if(e.fall)rows.push({t:'Fall',v:ev==='v'?R.fall.v:R.fall.other,i,n:SKILL[items[i].id].name,j:3})});(perf.gen||[]).forEach(d=>rows.push({t:d.t,v:d.v,i:-1,n:'',j:d.j||3}));A.struct.forEach(d=>rows.push({t:d.t,v:d.v,i:-1,n:'',j:3}));
+function judge(ev,items,perf){const R=ACTIVE_RULES,falls=perf.els.map((e,i)=>e.fall?i:-1).filter(i=>i>=0),lost=perf.lost||[],A=falls.length||lost.length?analyze(ev,items,{falls,lost}):paper(ev,items);const rows=[];perf.els.forEach((e,i)=>{e.ded.forEach(d=>rows.push({t:d.t,v:d.v,i,n:SKILL[items[i].id].name,j:d.j||3}));if(e.fall)rows.push({t:'Fall',v:ev==='v'?R.fall.v:R.fall.other,i,n:SKILL[items[i].id].name,j:3})});(perf.gen||[]).forEach(d=>rows.push({t:d.t,v:d.v,i:-1,n:'',j:d.j||3}));A.struct.forEach(d=>rows.push({t:d.t,v:d.v,i:-1,n:'',j:3}));
   const E=[1,2].map(b=>r3(Math.max(0,A.sv-rows.reduce((t,r)=>t+(r.j&b?r.v:0),0))));return{A,rows,E,sv:A.sv,score:r3((E[0]+E[1])/2),falls:falls.length}}
 const eventTotal=a=>{const s=[...a].sort((x,y)=>y-x);return{total:r3(s.slice(0,ACTIVE_RULES.team.count).reduce((t,x)=>t+x,0)),drop:s.length>ACTIVE_RULES.team.count?s[s.length-1]:null}};
 /* team NQS: up to five home scores (the lowest five), every away score, drop high and low, average */
